@@ -11092,7 +11092,7 @@
             // Enable browser clipboard read if supported
             var autoclipboard = ((desktop) && (desktop.contype == 4)) ? desktopsettings.rdpautoclipboard : desktopsettings.autoclipboard;
             QV('DeskClipboardOutButton', online && inputAllowed && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
-            QV('d7deskAutoClipboardLabel', (navigator.clipboard.readText != null) && ((features2 & 0x1000) == 0));
+            QV('d7deskAutoClipboardLabel', (((navigator.clipboard != null) && (navigator.clipboard.readText != null))) && ((features2 & 0x1000) == 0));
             QV('DeskClipboardInButton', online && inputAllowed && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             if (deskState != 3) {
                 QV('DeskInputLockedButton', false);
@@ -11657,7 +11657,7 @@
                 var autoClipEnabled = ((desktop.contype != 4) && (desktopsettings.autoclipboard === true)) || ((desktop.contype == 4) && (desktopsettings.rdpautoclipboard === true));
                 if (autoClipEnabled && (navigator.clipboard != null)) {
                     // Local -> Remote: skip on Firefox as readText triggers an annoying paste popup every second
-                    if ((Mstsc.browser() != 'firefox') && (navigator.clipboard.readText != null)) {
+                    if ((Mstsc.browser() != 'firefox') && (((navigator.clipboard != null) && (navigator.clipboard.readText != null)))) {
                         try {
                             navigator.clipboard.readText().then(function (text) {
                                 if (desktop == null) return;
@@ -11673,7 +11673,7 @@
                         } catch (ex) { console.log(ex); }
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
-                    if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
+                    if ((desktop.contype != 4) && (currentNode != null) && (((navigator.clipboard != null) && (navigator.clipboard.writeText != null)))) {
                         deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
                     }
                 }
@@ -15260,12 +15260,12 @@
         const byteToHex = [];
         for (var n = 0; n <= 0xff; ++n) { var hexOctet = n.toString(16).padStart(2, '0'); byteToHex.push(hexOctet); }
         function arrayBufferToHex(arrayBuffer) { return Array.prototype.map.call(new Uint8Array(arrayBuffer), n => byteToHex[n]).join(''); }
-        function performHash(data, f) { window.crypto.subtle.digest('SHA-384', data).then(function (v) { f(arrayBufferToHex(v)); }, function () { f(null); }); }
+        function performHash(data, f) { if ((window.crypto == null) || (window.crypto.subtle == null)) { f(null); return; } window.crypto.subtle.digest('SHA-384', data).then(function (v) { f(arrayBufferToHex(v)); }, function () { f(null); }); }
         function performHashOnFile(file, f) {
             // TODO: At some point, try to make this work for files of unlimited size using a digest stream
             var reader = new FileReader();
             reader.onerror = function (err) { f(null); }
-            reader.onload = function () { window.crypto.subtle.digest('SHA-384', reader.result).then(function (v) { f(arrayBufferToHex(v)); }, function () { f(null); }); };
+            reader.onload = function () { if ((window.crypto == null) || (window.crypto.subtle == null)) { f(null); return; } window.crypto.subtle.digest('SHA-384', reader.result).then(function (v) { f(arrayBufferToHex(v)); }, function () { f(null); }); };
             reader.readAsArrayBuffer(file);
         }
 
