@@ -4152,8 +4152,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         const pwa = (domain.pwa != null) ? domain.pwa : {};
         parent.debug('web', 'handleManifestRequest()');
         var manifest = {
-            "name": (pwa.name != null) ? pwa.name : ((domain.title != null) ? domain.title : 'MeshCentral'),
-            "short_name": (pwa.short_name != null) ? pwa.short_name : ((domain.title != null) ? domain.title : 'MeshCentral'),
+            "name": (pwa.name != null) ? pwa.name : ((domain.title != null) ? domain.title : 'SmartRemote Central'),
+            "short_name": (pwa.short_name != null) ? pwa.short_name : ((domain.title != null) ? domain.title : 'SmartRemote Central'),
             "description": "Open source web based, remote computer management.",
             "scope": ".",
             "start_url": "/",
@@ -4708,7 +4708,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((urlName == null) || (domain.redirects[urlName] == null) || (urlName[0] == '_')) { res.sendStatus(404); return; }
         if (domain.redirects[urlName] == '~showversion') {
             // Show the current version
-            res.end('MeshCentral v' + obj.parent.currentVer);
+            res.end('SmartRemote Central v' + obj.parent.currentVer);
         } else {
             // Perform redirection
             res.redirect(domain.redirects[urlName] + urlArgs + getQueryPortion(req));
@@ -6142,7 +6142,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         try {
             const deviceCookie = parent.encodeCookie({ a: 'checkAuth', c: cookie.c, u: cookie.u, n: cookie.n, s: cookie.s });
             var code = Buffer.from(cookie.c, 'base64').toString();
-            var payload = { notification: { title: (domain.title ? domain.title : 'MeshCentral'), body: "Authentication - " + code }, data: { url: '2fa://auth?code=' + cookie.c + '&c=' + deviceCookie } };
+            var payload = { notification: { title: (domain.title ? domain.title : 'SmartRemote Central'), body: "Authentication - " + code }, data: { url: '2fa://auth?code=' + cookie.c + '&c=' + deviceCookie } };
             var options = { priority: 'High', timeToLive: 60 }; // TTL: 1 minute
             parent.firebase.sendToDevice(user.otpdev, payload, options, function (id, err, errdesc) {
                 if (err == null) {
@@ -9309,7 +9309,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                 // Cause push notification to device
                                                 const code = Buffer.from(obj.common.zeroPad(getRandomSixDigitInteger(), 6)).toString('base64');
                                                 const authCookie = parent.encodeCookie({ a: 'checkAuth', c: code, u: user._id, n: user.otpdev });
-                                                var payload = { notification: { title: "MeshCentral", body: user.name + " authentication" }, data: { url: '2fa://auth?code=' + code + '&c=' + authCookie } };
+                                                var payload = { notification: { title: "SmartRemote Central", body: user.name + " authentication" }, data: { url: '2fa://auth?code=' + code + '&c=' + authCookie } };
                                                 var options = { priority: 'High', timeToLive: 60 }; // TTL: 1 minute
                                                 parent.firebase.sendToDevice(user.otpdev, payload, options, function (id, err, errdesc) {
                                                     if (err == null) { parent.debug('email', 'Successfully auth check send push message to device'); } else { parent.debug('email', 'Failed auth check push message to device, error: ' + errdesc); }
@@ -9510,7 +9510,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                     // Cause push notification to device
                                     const code = Buffer.from(obj.common.zeroPad(getRandomSixDigitInteger(), 6)).toString('base64');
                                     const authCookie = parent.encodeCookie({ a: 'checkAuth', c: code, u: user._id, n: user.otpdev });
-                                    var payload = { notification: { title: "MeshCentral", body: user.name + " authentication" }, data: { url: '2fa://auth?code=' + code + '&c=' + authCookie } };
+                                    var payload = { notification: { title: "SmartRemote Central", body: user.name + " authentication" }, data: { url: '2fa://auth?code=' + code + '&c=' + authCookie } };
                                     var options = { priority: 'High', timeToLive: 60 }; // TTL: 1 minute
                                     parent.firebase.sendToDevice(user.otpdev, payload, options, function (id, err, errdesc) {
                                         if (err == null) { parent.debug('email', 'Successfully auth check send push message to device'); } else { parent.debug('email', 'Failed auth check push message to device, error: ' + errdesc); }
@@ -9739,7 +9739,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     function CheckListenPort(port, addr, func) {
         var s = obj.net.createServer(function (socket) { });
         obj.tcpServer = s.listen(port, addr, function () { s.close(function () { if (func) { func(port, addr); } }); }).on('error', function (err) {
-            if (args.exactports) { console.error('ERROR: MeshCentral HTTPS server port ' + port + ' not available.'); process.exit(); }
+            if (args.exactports) { console.error('ERROR: SmartRemote Central HTTPS server port ' + port + ' not available.'); process.exit(); }
             else { if (port < 65535) { CheckListenPort(port + 1, addr, func); } else { if (func) { func(0); } } }
         });
     }
@@ -9750,11 +9750,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         obj.args.port = port;
         if (obj.tlsServer != null) {
             if (obj.args.lanonly == true) {
-                obj.tcpServer = obj.tlsServer.listen(port, addr, function () { console.log('MeshCentral HTTPS server running on port ' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); });
+                obj.tcpServer = obj.tlsServer.listen(port, addr, function () { console.log('SmartRemote Central HTTPS server running on port ' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); });
             } else {
                 obj.tcpServer = obj.tlsServer.listen(port, addr, function () {
-                    console.log('MeshCentral HTTPS server running on ' + certificates.CommonName + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.');
-                    if (args.relaydns != null) { console.log('MeshCentral HTTPS relay server running on ' + args.relaydns[0] + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); }
+                    console.log('SmartRemote Central HTTPS server running on ' + certificates.CommonName + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.');
+                    if (args.relaydns != null) { console.log('SmartRemote Central HTTPS relay server running on ' + args.relaydns[0] + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); }
                 });
                 obj.parent.updateServerState('servername', certificates.CommonName);
             }
@@ -9763,8 +9763,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (args.aliasport != null) { obj.parent.updateServerState('https-aliasport', args.aliasport); }
         } else {
             obj.tcpServer = obj.app.listen(port, addr, function () {
-                console.log('MeshCentral HTTP server running on port ' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.');
-                if (args.relaydns != null) { console.log('MeshCentral HTTP relay server running on ' + args.relaydns[0] + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); }
+                console.log('SmartRemote Central HTTP server running on port ' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.');
+                if (args.relaydns != null) { console.log('SmartRemote Central HTTP relay server running on ' + args.relaydns[0] + ':' + port + ((typeof args.aliasport == 'number') ? (', alias port ' + args.aliasport) : '') + '.'); }
             });
             obj.parent.updateServerState('http-port', port);
             if (args.aliasport != null) { obj.parent.updateServerState('http-aliasport', args.aliasport); }
@@ -9775,7 +9775,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             var expectedPort = obj.parent.config.settings.port ? obj.parent.config.settings.port : 443;
             if ((expectedPort != port) && (port >= 1024) && (port < 1034)) {
                 console.log('');
-                console.log('WARNING: MeshCentral is running without permissions to use ports below 1025.');
+                console.log('WARNING: SmartRemote Central is running without permissions to use ports below 1025.');
                 console.log('         Use setcap to grant access to lower ports, or read installation guide.');
                 console.log('');
                 console.log('   sudo setcap \'cap_net_bind_service=+ep\' `which node` \r\n');
@@ -9793,14 +9793,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (args.agentaliasdns != null) { agentAliasDns = args.agentaliasdns; }
         if (obj.tlsAltServer != null) {
             if (obj.args.lanonly == true) {
-                obj.tcpAltServer = obj.tlsAltServer.listen(port, addr, function () { console.log('MeshCentral HTTPS agent-only server running on port ' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
+                obj.tcpAltServer = obj.tlsAltServer.listen(port, addr, function () { console.log('SmartRemote Central HTTPS agent-only server running on port ' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
             } else {
-                obj.tcpAltServer = obj.tlsAltServer.listen(port, addr, function () { console.log('MeshCentral HTTPS agent-only server running on ' + ((agentAliasDns != null) ? agentAliasDns : certificates.CommonName) + ':' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
+                obj.tcpAltServer = obj.tlsAltServer.listen(port, addr, function () { console.log('SmartRemote Central HTTPS agent-only server running on ' + ((agentAliasDns != null) ? agentAliasDns : certificates.CommonName) + ':' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
             }
             obj.parent.debug('https', 'Server listening on 0.0.0.0 port ' + port + '.');
             obj.parent.updateServerState('https-agent-port', port);
         } else {
-            obj.tcpAltServer = obj.agentapp.listen(port, addr, function () { console.log('MeshCentral HTTP agent-only server running on port ' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
+            obj.tcpAltServer = obj.agentapp.listen(port, addr, function () { console.log('SmartRemote Central HTTP agent-only server running on port ' + port + ((agentAliasPort != null) ? (', alias port ' + agentAliasPort) : '') + '.'); });
             obj.parent.updateServerState('http-agent-port', port);
         }
     }
@@ -10594,13 +10594,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (req.query.minify == '1') { minify = true; } else if (req.query.minify == '0') { minify = false; }
         xargs.min = minify ? '-min' : '';
         xargs.titlehtml = domain.titlehtml;
-        xargs.title = (domain.title != null) ? domain.title : 'MeshCentral';
+        xargs.title = (domain.title != null) ? domain.title : 'SmartRemote Central';
         if (
             ((page == 'login2') && (domain.loginpicture == null) && (domain.titlehtml == null)) ||
             ((page != 'login2') && (domain.titlepicture == null) && (domain.titlehtml == null))
         ) {
             if (domain.title == null) {
-                xargs.title1 = 'MeshCentral';
+                xargs.title1 = 'SmartRemote Central';
                 xargs.title2 = '';
             } else {
                 xargs.title1 = domain.title;
