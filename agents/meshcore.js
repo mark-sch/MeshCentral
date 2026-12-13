@@ -2575,6 +2575,7 @@ function onTunnelUpgrade(response, s, head)
         if (this.tcpaddr != null) { connectionOptions.host = this.tcpaddr; } else { connectionOptions.host = '127.0.0.1'; }
         s.tcprelay = net.createConnection(connectionOptions, onTcpRelayTargetTunnelConnect);
         s.tcprelay.peerindex = this.index;
+        s.tcprelay.on('error', onTcpRelayTargetTunnelError); // SmartRemote Central: MeshCentral hatte hier keinen Handler
 
         // Add the TCP session to the count and update the server
         if (s.httprequest.userid != null) {
@@ -2636,6 +2637,17 @@ function onTcpRelayTargetTunnelConnect() {
     this.pipe(peerTunnel.s); // Pipe Target --> Server
     peerTunnel.s.first = true;
     peerTunnel.s.resume();
+}
+
+// SmartRemote Central: ohne diese Meldung stirbt ein Ziel-Tunnel (zum Beispiel kein
+// RDP-Listener auf 127.0.0.1:3389) lautlos: Weder der Server noch der Browser erfuehrte
+// bisher einen Grund. Der Grund geht als Textframe ueber den Tunnel-Socket an den Server.
+function onTcpRelayTargetTunnelError(err) {
+    var peerTunnel = tunnels[this.peerindex];
+    var code = (err != null && err.code != null) ? err.code : 'error';
+    if (peerTunnel == null || peerTunnel.s == null) return;
+    try { peerTunnel.s.write('{"ctrlChannel":"102938","type":"tcpTunnelError","code":"' + code + '"}'); } catch (ex) { }
+    try { peerTunnel.s.close(); } catch (ex) { try { peerTunnel.s.end(); } catch (ex2) { } }
 }
 
 // Called when we get data from the server for a TCP relay (We have to skip the first received 'c' and pipe the rest)

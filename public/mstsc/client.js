@@ -171,6 +171,7 @@
             // auch ueber http. Ein hartes wss:// fuehrt dann zu einem TLS-Handshake gegen einen
             // HTTP-Listener, der Tunnel kommt nie zustande. Also nach der tatsächlichen Seite.
             this.socket = new WebSocket((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host + '/mstscrelay.ashx');
+            this.lastError = null; // SmartRemote Central
             this.socket.binaryType = 'arraybuffer';
             this.socket.onopen = function () {
                 //console.log("WS-OPEN");
@@ -189,7 +190,7 @@
                 }]));
                 self.prevClipboardText = null;
                 self.clipboardReadTimer = setInterval(function(){
-                    if(navigator.clipboard.readText != null){
+                    if((navigator.clipboard != null) && (navigator.clipboard.readText != null)){ // SmartRemote Central: ueber http existiert kein clipboard
                         if (Mstsc.browser() == 'firefox') return; // this is needed because firefox pops up a PASTE option every second which is annoying
                         navigator.clipboard.readText()
                         .then(function(data){
@@ -231,11 +232,12 @@
                             var err = msg[1];
                             console.log('[mstsc.js] error : ' + err.code + '(' + err.message + ')');
                             self.activeSession = false;
+                            self.lastError = err; // SmartRemote Central: Grund fuer die Seite merkbar halten
                             next(err);
                             break;
                         }
                         case 'rdp-clipboard': {
-                            if ((msg[1] != null) && (navigator.clipboard.writeText != null)) { 
+                            if ((msg[1] != null) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null)) { 
                                 navigator.clipboard.writeText(msg[1]) // Put remote clipboard data into our clipboard
                                 .then(function() { })
                                 .catch(function(err) { console.log('clipboard.writeText Error', err); });
@@ -250,10 +252,17 @@
             };
             this.socket.onclose = function () {
                 //console.log("WS-CLOSE");
+                var wasActive = self.activeSession;
                 self.activeSession = false;
                 clearInterval(self.clipboardReadTimer);
                 self.prevClipboardText = null;
-                next(null);
+                // SmartRemote Central: vorher endete jeder Abbruch mit next(null), die Seite
+                // zeigte nur "Disconnected" ohne Grund.
+                if ((wasActive == false) && (self.lastError == null)) {
+                    next({ code: 'closed', message: 'The relay closed before the device sent any RDP data. Remote Desktop is most likely disabled on the device.' });
+                } else {
+                    next(self.lastError || null);
+                }
             };
 		}
 	}

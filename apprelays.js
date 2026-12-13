@@ -850,6 +850,8 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                 var url = protocol + '://localhost:' + args.port + '/' + domainadd + (((obj.mtype == 3) && (obj.relaynodeid == null)) ? 'local' : 'mesh') + 'relay.ashx?p=10&auth=' + obj.infos.ip;  // Protocol 10 is Web-RDP
                 if (domain.id != '') { url += '&domainid=' + domain.id; } // Since we are using "localhost", we are going to signal what domain we are on using a URL argument.
                 parent.parent.debug('relay', 'RDP: Connection websocket to ' + url);
+                obj.relayStartMs = Date.now(); // SmartRemote Central: Laufzeit und Datenmenge fuer die Diagnose
+                obj.bytesFromTarget = 0;
                 obj.wsClient = new WebSocket(url, options);
                 obj.wsClient.on('open', function () { parent.parent.debug('relay', 'RDP: Relay websocket open'); });
                 obj.wsClient.on('message', function (data) { // Make sure to handle flow control.
@@ -857,6 +859,16 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                         if ((data == 'c') || (data == 'cr')) {
                             obj.relayActive = true;
                             obj.relaySocket.resume();
+                        } else if ((typeof data == 'string') && (data.length > 0) && (data[0] == '{')) {
+                            // SmartRemote Central: Agent meldet, dass das Ziel nicht erreichbar war
+                            var failCode = null;
+                            try { var j = JSON.parse(data); if ((j != null) && (j.ctrlChannel == '102938') && (j.type == 'tcpTunnelError')) { failCode = j.code; } } catch (ex) { }
+                            if (failCode != null) {
+                                parent.parent.debug('relay', 'RDP: Target connect failed: ' + failCode + ' (nach ' + (Date.now() - (obj.relayStartMs || Date.now())) + 'ms)');
+                                send(['rdp-error', { code: failCode, message: 'The device could not open the RDP port (' + failCode + '). If this is Remote Desktop, enable it on the device.' }]);
+                                obj.close();
+                                return;
+                            }
                         }
                     } else {
                         try {  // Forward any ping/pong commands to the browser
@@ -868,6 +880,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                             return;
                         } catch (ex) { // You are not JSON data so just send over relaySocket
                             obj.wsClient._socket.pause();
+                            obj.bytesFromTarget += (data != null) ? data.length : 0; // SmartRemote Central
                             try {
                                 obj.relaySocket.write(data, function () {
                                     if (obj.wsClient && obj.wsClient._socket) { try { obj.wsClient._socket.resume(); } catch (ex) { console.log(ex); } }
@@ -876,7 +889,17 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                         }
                     }
                 });
-                obj.wsClient.on('close', function () { parent.parent.debug('relay', 'RDP: Relay websocket closed'); obj.close(); });
+                obj.wsClient.on('close', function () {
+                    // SmartRemote Central: Grund und Dauer protokollieren und dem Browser melden,
+                    // statt die Sitzung lautlos auf "Disconnected" zu setzen.
+                    var ms = Date.now() - (obj.relayStartMs || Date.now());
+                    var silent = (obj.relayActive !== true) || (obj.bytesFromTarget == 0);
+                    parent.parent.debug('relay', 'RDP: Relay websocket closed after ' + ms + 'ms, ' + obj.bytesFromTarget + ' bytes from target, active=' + (obj.relayActive == true));
+                    if (silent) {
+                        try { send(['rdp-error', { code: 'target-silent', message: 'The device accepted the tunnel but nothing answered on the RDP port. Check that Remote Desktop is enabled on the device.' }]); } catch (ex) { }
+                    }
+                    obj.close();
+                });
                 obj.wsClient.on('error', function (err) { parent.parent.debug('relay', 'RDP: Relay websocket error: ' + err); obj.close(); });
                 obj.tcpServer.close();
                 obj.tcpServer = null;

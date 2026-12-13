@@ -122,7 +122,21 @@
             QV('main', false);
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
-            client.connect(cookie, domain, username, password, options, function (err) { QV('myCanvas', false); QV('main', true); });
+            QV('connStatus', false);
+            client.connect(cookie, domain, username, password, options, function (err) {
+                QV('myCanvas', false);
+                QV('main', true);
+                // SmartRemote Central: Grund anzeigen statt nur "Disconnected".
+                if (err != null) {
+                    var m = (typeof err == 'object') ? (err.message || err.code || 'unknown') : String(err);
+                    var c = (err != null && typeof err == 'object' && err.code) ? (' [' + err.code + ']') : '';
+                    QH('connStatus', EscapeHtml(m) + c);
+                    QV('connStatus', true);
+                } else {
+                    QH('connStatus', 'Session ended.');
+                    QV('connStatus', true);
+                }
+            });
             return false;
         }
 
@@ -201,6 +215,9 @@
                 </tr>
                 <tr>
                     <td colspan="2"><button class="connectButton" onclick="return connect()">Connect</button></td>
+                </tr>
+                <tr>
+                    <td colspan="2"><div id="connStatus" style="display:none;color:#b00020;font-size:13px;margin-top:8px;word-break:break-word"></div></td>
                 </tr>
             </table>
         </div>
