@@ -7519,7 +7519,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             parent.debug('httpheaders', req.method, req.url, req.headers);
 
             // If this request came over HTTP, redirect to HTTPS
-            if (req.headers['x-forwarded-proto'] == 'http') {
+            // SmartRemote Central: Settings.NoHttpsRedirect unterdruckt den Zwang. Der
+            // Portal-Proxy betreibt diesen Dienst ausdruecklich ohne TLS; ein erzwungener
+            // HTTPS-Sprung auf einen Port ohne TLS-Listener ist dann ein Fehler.
+            if ((req.headers['x-forwarded-proto'] == 'http') && (parent.config.settings.nohttpsredirect !== true)) {
                 var host = req.headers.host;
                 if (typeof host == 'string') { host = host.split(':')[0]; }
                 if ((host == null) && (obj.certificates != null)) { host = obj.certificates.CommonName; if (obj.certificates.CommonName.indexOf('.') == -1) { host = req.headers.host; } }
@@ -7601,8 +7604,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
             // Setup security headers
             const geourl = (domain.geolocation ? ' *.openstreetmap.org' : '');
-            var selfurl = ' wss://' + req.headers.host;
-            if ((xforwardedhost != null) && (xforwardedhost != req.headers.host)) { selfurl += ' wss://' + xforwardedhost; }
+            // WebSocket-Endpunkte erlauben beide Schemata: ohne TLS vornedrn (Portal-Proxy)
+            // connectet die Oberflaeche nach ws://, mit TLS nach wss://.
+            var selfurl = ' ws://' + req.headers.host + ' wss://' + req.headers.host;
+            if ((xforwardedhost != null) && (xforwardedhost != req.headers.host)) { selfurl += ' ws://' + xforwardedhost + ' wss://' + xforwardedhost; }
             const extraScriptSrc = (parent.config.settings.extrascriptsrc != null) ? (' ' + parent.config.settings.extrascriptsrc) : '';
             const extraImgSrc = (parent.config.settings.extraimgsrc != null) ? (' ' + parent.config.settings.extraimgsrc) : '';
             const allowedFramingOriginsValue = (domain.allowedframingorigins != null) ? domain.allowedframingorigins : parent.config.settings.allowedframingorigins;
@@ -7646,7 +7651,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             } else if ((parent.config.settings.allowframing !== true) && (typeof parent.config.settings.allowframing !== 'string')) {
                 headers['X-Frame-Options'] = 'sameorigin';
             }
-            if ((parent.config.settings.stricttransportsecurity === true) || ((parent.config.settings.stricttransportsecurity !== false) && (obj.isTrustedCert(domain)))) { if (typeof parent.config.settings.stricttransportsecurity == 'string') { headers['Strict-Transport-Security'] = parent.config.settings.stricttransportsecurity; } else { headers['Strict-Transport-Security'] = 'max-age=63072000'; } }
+            // SmartRemote Central: HSTS nur, wenn die Anfrage wirklich ueber TLS ankam.
+            // Ein ueber reines HTTP ausgelieferter Header wuerde den Host browserweit auf
+            // HTTPS festlegen, obwohl auf diesem Port kein TLS-Listener existiert.
+            if (((req.secure === true) || (req.headers['x-forwarded-proto'] == 'https')) && ((parent.config.settings.stricttransportsecurity === true) || ((parent.config.settings.stricttransportsecurity !== false) && (obj.isTrustedCert(domain))))) { if (typeof parent.config.settings.stricttransportsecurity == 'string') { headers['Strict-Transport-Security'] = parent.config.settings.stricttransportsecurity; } else { headers['Strict-Transport-Security'] = 'max-age=63072000'; } }
 
             // If this domain has configured headers, add them. If a header is set to null, remove it.
             if ((domain != null) && (domain.httpheaders != null) && (typeof domain.httpheaders == 'object')) {
