@@ -7219,6 +7219,114 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
     }
 
+    // --- SmartRemote Central: Anmeldung ueber die Think5-SmartBox -------------------
+    // Das Portal bleibt der Identitaetsgeber. Sein Proxy legt pro Request einen
+    // HMAC-signierten, kurzlebigen Nachweis als Header bei; MeshCentral laeuft nur auf
+    // 127.0.0.1 und nimmt den Nachweis deshalb nur von dort an.
+    var smartRemoteSeenNonces = new Map();
+
+    function smartRemoteRights(user) { return (user != null && user.siteadmin == 4294967295); }
+
+    function smartRemoteConfig(domain) {
+        const cfg = (domain != null && typeof domain.smartremoteauth == 'object') ? domain.smartremoteauth : null;
+        if (cfg == null || cfg.enabled === false) return null;
+        if (typeof cfg.secret != 'string' || cfg.secret.length < 32) return null;
+        return cfg;
+    }
+
+    function smartRemoteAdminRoles(cfg) {
+        return (typeof cfg.adminroles == 'object' && cfg.adminroles != null) ? cfg.adminroles : ['admin'];
+    }
+
+    function smartRemoteVerify(assertion, secret) {
+        if (typeof assertion != 'string') return null;
+        const dot = assertion.indexOf('.');
+        if (dot < 1 || dot == (assertion.length - 1)) return null;
+        const payload = assertion.substring(0, dot), given = assertion.substring(dot + 1);
+        const want = obj.crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+        const a = Buffer.from(given, 'base64url'), b = Buffer.from(want, 'base64url');
+        if (a.length != b.length || !obj.crypto.timingSafeEqual(a, b)) return null;
+        let data = null;
+        try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch (ex) { return null; }
+        if (data == null || typeof data != 'object') return null;
+        const now = Math.floor(Date.now() / 1000);
+        if (typeof data.iat != 'number' || typeof data.exp != 'number') return null;
+        if (data.iat > (now + 60) || data.exp <= now) return null;
+        if (typeof data.email != 'string' || data.email.length < 3 || data.email.length > 256) return null;
+        if (typeof data.nonce != 'string' || data.nonce.length < 16) return null;
+        if (smartRemoteSeenNonces.get(data.nonce) != null) return null; // Wiederholungsschutz
+        smartRemoteSeenNonces.set(data.nonce, data.exp);
+        if (smartRemoteSeenNonces.size > 4096) { for (const k of Array.from(smartRemoteSeenNonces.keys())) { if (smartRemoteSeenNonces.get(k) <= now) smartRemoteSeenNonces.delete(k); } }
+        return data;
+    }
+
+    // Legt das Portal-Konto beim ersten Zugriff an und haelt Rolle und E-Mail aktuell.
+    function smartRemoteEnsureUser(domain, data) {
+        const cfg = smartRemoteConfig(domain);
+        const name = data.email.toLowerCase();
+        const userid = 'user/' + domain.id + '/' + name;
+        const wantAdmin = smartRemoteAdminRoles(cfg).indexOf(data.role) >= 0;
+        let user = obj.users[userid];
+        if (user != null) {
+            if (wantAdmin != smartRemoteRights(user)) {
+                if (wantAdmin) { user.siteadmin = 4294967295; } else { delete user.siteadmin; }
+                user.email = name; user.emailVerified = true;
+                obj.db.SetUser(user);
+                parent.debug('web', 'SmartRemote: Rechte fuer ' + userid + ' aus dem Portal uebernommen.');
+            }
+            return user;
+        }
+        if (cfg.createusers === false) return null;
+        user = { type: 'user', _id: userid, name: name, email: name, emailVerified: true, domain: domain.id, created: new Date().toISOString() };
+        if (wantAdmin) { user.siteadmin = 4294967295; }
+        // Das Portal-Passwort wird bewusst nicht uebernommen: lokales Passwort ist ein
+        // Zufallswert, die Anmeldung laeuft ueber das Portal.
+        require('./pass').hash(obj.crypto.randomBytes(24).toString('base64url'), function (err, salt, hash) {
+            if (err) { parent.debug('error', 'SmartRemote: Passwort-Hash fehlgeschlagen: ' + err); return; }
+            user.salt = salt; user.hash = hash; delete user.passtype;
+            obj.db.SetUser(user);
+        }, 0);
+        obj.users[userid] = user;
+        const event = { etype: 'user', userid: userid, username: user.name, account: obj.CloneSafeUser(user), action: 'accountcreate', msg: 'Account über die SmartBox angelegt' };
+        if (obj.db.changeStream) { event.noact = 1; }
+        obj.parent.DispatchEvent(['*', 'server-users'], obj, event);
+        return user;
+    }
+
+    // Setzt die MeshCentral-Sitzung wie bei einem normalen Login, antwortet aber nicht selbst.
+    function smartRemoteSignIn(req, user, userid) {
+        user.pastlogin = user.login;
+        user.login = user.access = Math.floor(Date.now() / 1000);
+        obj.db.SetUser(user);
+        const ua = obj.getUserAgentInfo(req);
+        const targets = ['*', 'server-users', user._id];
+        if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
+        const loginEvent = { etype: 'user', userid: user._id, username: user.name, account: obj.CloneSafeUser(user), action: 'login', msgid: 107, msgArgs: [req.clientIp, ua.browserStr, ua.osStr], msg: 'Account login from ' + req.clientIp + ', ' + ua.browserStr + ', ' + ua.osStr + ' (SmartBox)' };
+        if (obj.db.changeStream) { loginEvent.noact = 1; }
+        obj.parent.DispatchEvent(targets, obj, loginEvent);
+        delete req.session.e; delete req.session.u2f; delete req.session.loginmode; delete req.session.tuserid;
+        delete req.session.tuser; delete req.session.tpass; delete req.session.temail; delete req.session.tsms;
+        delete req.session.tmsg; delete req.session.tduo; delete req.session.tpush; delete req.session.messageid;
+        delete req.session.passhint; delete req.session.cuserid; delete req.session.expire; delete req.session.loginToken;
+        req.session.userid = userid;
+        req.session.ip = req.clientIp;
+        setSessionRandom(req);
+        obj.parent.authLog('https', 'Accepted SmartRemote assertion for ' + userid + ' from ' + req.clientIp, { useragent: req.headers['user-agent'], sessionid: req.session.x });
+    }
+
+    function smartRemoteHandleRequest(req, res, domain) {
+        const cfg = smartRemoteConfig(domain);
+        if (cfg == null || req.session == null) return;
+        const header = (typeof cfg.header == 'string') ? cfg.header : 'x-smartremote-assertion';
+        const data = smartRemoteVerify(req.headers[header], cfg.secret);
+        if (data == null) return;
+        const user = smartRemoteEnsureUser(domain, data);
+        delete req.headers[header]; // Nachweis nicht an die Anwendung durchreichen
+        if (user == null) return;
+        // Auch bei Benutzerwechsel im Portal: Sitzung immer an das Portal-Konto binden.
+        if (req.session.userid != user._id) { smartRemoteSignIn(req, user, user._id); }
+    }
+
     // Starts the HTTPS server, this should be called after the user/mesh tables are loaded
     function serverStart() {
         // Start the server, only after users and meshes are loaded from the database.
@@ -7548,6 +7656,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
             // Extend the session time by forcing a change to the session every minute.
             if (req.session.userid != null) { req.session.t = Math.floor(Date.now() / 60e3); } else { delete req.session.t; }
+
+            // SmartRemote Central: Portal-Anmeldung uebernehmen, bevor ausgeliefert wird.
+            smartRemoteHandleRequest(req, res, domain);
 
             // Check CrowdSec Bounser if configured
             if ((parent.crowdSecBounser != null) && (req.headers['upgrade'] != 'websocket') && (req.session.userid == null)) { if ((await parent.crowdSecBounser.process(domain, req, res, next)) == true) { return; } }
