@@ -167,7 +167,10 @@
 		connect : function (ip, domain, username, password, options, next) {
 			// Start connection
             var self = this;
-            this.socket = new WebSocket('wss://' + window.location.host + '/mstscrelay.ashx');
+            // SmartRemote Central: MeshCentral laeuft hinter einem TLS-entladenden Portal-Proxy
+            // auch ueber http. Ein hartes wss:// fuehrt dann zu einem TLS-Handshake gegen einen
+            // HTTP-Listener, der Tunnel kommt nie zustande. Also nach der tatsächlichen Seite.
+            this.socket = new WebSocket((window.location.protocol === 'https:' ? 'wss://' : 'ws://') + window.location.host + '/mstscrelay.ashx');
             this.socket.binaryType = 'arraybuffer';
             this.socket.onopen = function () {
                 //console.log("WS-OPEN");
