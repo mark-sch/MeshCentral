@@ -41,7 +41,10 @@ var CreateRDPDesktop = function (canvasid, domainUrl) {
             delete credentials.height;
         }
         obj.render = new Mstsc.Canvas.create(obj.canvas);
-        obj.socket = new WebSocket('wss://' + window.location.host + domainUrl + 'mstscrelay.ashx');
+        // SmartRemote Central: identischer Fehler wie in public/mstsc/client.js - ein hartes
+        // wss:// fuehrt hinter dem TLS-losen Portal-Proxy zu einem TLS-Handshake gegen einen
+        // HTTP-Listener. Das Schema folgt deshalb der Seite.
+        obj.socket = new WebSocket(((window.location.protocol === 'https:') ? 'wss://' : 'ws://') + window.location.host + domainUrl + 'mstscrelay.ashx');
         obj.socket.binaryType = 'arraybuffer';
         obj.socket.onopen = function () {
             changeState(2); // Setup state
