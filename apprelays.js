@@ -893,8 +893,10 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                     // SmartRemote Central: Grund und Dauer protokollieren und dem Browser melden,
                     // statt die Sitzung lautlos auf "Disconnected" zu setzen.
                     var ms = Date.now() - (obj.relayStartMs || Date.now());
-                    var silent = (obj.relayActive !== true) || (obj.bytesFromTarget == 0);
-                    parent.parent.debug('relay', 'RDP: Relay websocket closed after ' + ms + 'ms, ' + obj.bytesFromTarget + ' bytes from target, active=' + (obj.relayActive == true));
+                    // Nur ein Ziel, das nie ein Byte geschickt hat, gilt als unerreichbar.
+                    // relayActive ist beim normalen Beenden des Browsers bereits zurueckgesetzt.
+                    var silent = (obj.bytesFromTarget == 0);
+                    parent.parent.debug('relay', 'RDP: Relay websocket closed after ' + ms + 'ms, ' + obj.bytesFromTarget + ' bytes from target');
                     if (silent) {
                         try { send(['rdp-error', { code: 'target-silent', message: 'The device accepted the tunnel but nothing answered on the RDP port. Check that Remote Desktop is enabled on the device.' }]); } catch (ex) { }
                     }
