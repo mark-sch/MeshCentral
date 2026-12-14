@@ -91,7 +91,9 @@ var CreateRDPDesktop = function (canvasid, domainUrl) {
                     }
                     case 'rdp-error': {
                         obj.consoleMessageTimeout = 5; // Seconds
-                        obj.consoleMessage = msg[1];
+                        // SmartRemote Central: Meldungen vom Server kommen als { code, message }.
+                        // Als Objekt wuerde die Statuszeile nur "[object Object]" zeigen.
+                        obj.consoleMessage = ((msg[1] != null) && (typeof msg[1] == 'object')) ? (msg[1].message || msg[1].code) : msg[1];
                         delete obj.consoleMessageArgs;
                         if (msg.length > 2) { obj.consoleMessageArgs = [ msg[2] ]; }
                         switch (msg[1]) {
@@ -124,7 +126,15 @@ var CreateRDPDesktop = function (canvasid, domainUrl) {
                 obj.bitmapData = evt.data;
             }
         };
-        obj.socket.onclose = function () { changeState(0); };
+        obj.socket.onclose = function () {
+            // SmartRemote Central: vorher endete jeder Abbruch lautlos auf "Disconnected".
+            // Hatte die Sitzung nie Daten geliefert, wird der Grund als Konsolennachricht angezeigt.
+            if ((obj.State != 3) && (obj.consoleMessage == null)) {
+                obj.consoleMessage = 'The relay closed before the device sent any RDP data. Check that Remote Desktop is enabled on the device and the account may sign in remotely.';
+                if (obj.onConsoleMessageChange) { obj.onConsoleMessageChange(); }
+            }
+            changeState(0);
+        };
         window.addEventListener('blur', obj.m.releaseModifiers);
         changeState(1);
     }
